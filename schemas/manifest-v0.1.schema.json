@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sal.dev/schemas/manifest-v0.1.schema.json",
+  "title": "SAL Software Authenticity Manifest v0.1",
+  "description": "Schema for a Software Authenticity Ledger (SAL) manifest-v0.1 declaration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "publisher",
+    "artifact_proof",
+    "claims",
+    "created_at_utc"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "manifest-v0.1",
+      "description": "Manifest schema version identifier."
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "license",
+        "primary_languages",
+        "domain",
+        "domain_profile"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Human-readable project name."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Short summary of the project."
+        },
+        "repository_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Public source repository URL."
+        },
+        "homepage_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Project homepage or documentation URL."
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "SPDX license identifier (e.g., Apache-2.0, MIT, PROPRIETARY)."
+        },
+        "primary_languages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "description": "Primary programming languages used by the project."
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "developer-tools",
+            "infrastructure-cloud",
+            "security-cryptography",
+            "ai-ml",
+            "web-applications",
+            "databases-storage",
+            "networking-distributed",
+            "desktop-mobile",
+            "games-interactive",
+            "embedded-iot",
+            "scientific-computing",
+            "libraries-sdks"
+          ],
+          "description": "Top-level domain identifier from taxonomy-v0.1."
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "description": "Optional lowercase kebab-case discovery tags."
+        },
+        "domain_profile": {
+          "type": "string",
+          "enum": [
+            "general_software",
+            "game"
+          ],
+          "description": "Profile controlling domain-specific claim expectations."
+        }
+      }
+    },
+    "publisher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "public_key"
+      ],
+      "properties": {
+        "domain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 253,
+          "pattern": "^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
+          "description": "DNS domain hosting /.well-known/sal.txt for publisher verification."
+        },
+        "public_key": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64,
+          "description": "Base64-encoded Ed25519 public key matching /.well-known/sal.txt."
+        },
+        "contact": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Optional security or publisher contact (email or URL)."
+        }
+      }
+    },
+    "artifact_proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "git_commit",
+            "sha256_tarball",
+            "oci_digest"
+          ],
+          "description": "Artifact commitment type."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 256,
+          "description": "Commit SHA, tarball SHA-256 hex digest, or OCI image digest."
+        },
+        "repository_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional repository URL where the commit can be verified."
+        }
+      }
+    },
+    "claims": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_user",
+        "problem_statement",
+        "functional_claims"
+      ],
+      "properties": {
+        "target_user": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300,
+          "description": "Intended audience or user persona for the software."
+        },
+        "problem_statement": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000,
+          "description": "Core problem the software solves."
+        },
+        "functional_claims": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 7,
+          "items": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300
+          },
+          "description": "3 to 7 concrete, verifiable functional capabilities."
+        },
+        "non_goals": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300
+          },
+          "description": "Optional explicit boundaries or non-goals."
+        },
+        "game_profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "genre": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "platforms": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "engine": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "monetization": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC timestamp when the manifest was authored."
+    }
+  }
+}

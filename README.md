@@ -1,0 +1,171 @@
+# SAL-cli (`sal`)
+
+`sal` is the official open-source command-line interface for the **Software Authenticity Ledger (SAL)**. Distributed as a single static Go binary, it lets developers generate local Ed25519 signing keys, author and validate `manifest-v0.1` declarations, canonicalize and sign manifests using RFC 8785 (JCS), submit them to any `SAL-log` instance, and inspect log checkpoints.
+
+## Installation
+
+### From Source (Go 1.24+)
+
+```bash
+go install github.com/Frostnovaxd/SAL-cli/cmd/sal@latest
+```
+
+Or clone and build locally:
+
+```bash
+git clone https://github.com/Frostnovaxd/SAL-cli.git
+cd SAL-cli
+make build
+./sal --help
+```
+
+### Cross-Compiling Release Binaries
+
+```bash
+make cross-compile
+```
+
+This builds static binaries in `dist/` for Linux (`amd64`, `arm64`), macOS (`amd64`, `arm64`), and Windows (`amd64`, `arm64`).
+
+---
+
+## Quickstart
+
+```bash
+# 1. Generate a local Ed25519 signing keypair (~/.sal/identity.key & identity.pub)
+sal keygen --domain example.com
+
+# 2. Publish the printed record at https://example.com/.well-known/sal.txt
+
+# 3. Create sal-manifest.json in your project repository (interactive or --ai)
+sal init
+
+# 4. Validate the manifest against the embedded manifest-v0.1 schema
+sal validate
+
+# 5. Canonicalize (RFC 8785), sign, and submit to a SAL-log instance
+sal submit --log-url https://log.example.com --token "$SAL_AUTH_TOKEN"
+
+# 6. Check log health and latest checkpoint
+sal status --log-url https://log.example.com
+```
+
+---
+
+## Command Reference
+
+### Global Flags
+
+| Flag | Environment Variable | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--log-url` | `SAL_LOG_URL` | `http://localhost:8080` | Base URL of the target `SAL-log` instance |
+| `--config` | — | `~/.sal/config.json` | Optional JSON config file for default `log_url`, `key_path`, and `token` |
+
+---
+
+### `sal keygen`
+
+Generates an Ed25519 signing keypair locally.
+
+- Writes the private key (PKCS#8 PEM) to `~/.sal/identity.key` with strict `0600` permissions.
+- Writes the base64 public key to `~/.sal/identity.pub`.
+- Refuses to overwrite existing keys unless `--force` is passed.
+- Prints the base64 public key and a ready-to-paste `/.well-known/sal.txt` snippet.
+
+```bash
+sal keygen
+sal keygen --domain example.com --out ./keys/
+sal keygen --force
+```
+
+---
+
+### `sal init`
+
+Scans the current directory locally to auto-detect:
+- `git rev-parse HEAD` (`artifact_proof` with `type: "git_commit"`)
+- SPDX license identifier from `LICENSE` / package metadata
+- Primary programming languages from project files (`go.mod`, `package.json`, `Cargo.toml`, `pyproject.toml`, etc.)
+
+#### Manual Mode (default)
+
+Guides you interactively through picking a top-level domain from the embedded `taxonomy-v0.1.json`, selecting `domain_profile` (`general_software` or `game`), and entering your `target_user`, `problem_statement`, and 3–7 `functional_claims`.
+
+```bash
+sal init
+```
+
+#### AI-Assisted Mode (`--ai`)
+
+Reads only your local `README.md` and top-level metadata files—raw source trees are never uploaded—and calls your own LLM API key (BYOK) to draft `sal-manifest.json`.
+
+Supported providers:
+- **OpenAI-compatible** (default, including OpenAI, OpenRouter, Ollama, vLLM, etc.)
+- **Anthropic** (auto-detected when `SAL_AI_BASE_URL` contains `anthropic.com` or `SAL_AI_PROVIDER=anthropic`)
+- **Gemini** (auto-detected when `SAL_AI_BASE_URL` contains `generativelanguage.googleapis.com` or `SAL_AI_PROVIDER=gemini`)
+
+```bash
+export SAL_AI_API_KEY="sk-..."
+export SAL_AI_BASE_URL="https://api.openai.com/v1" # optional
+export SAL_AI_MODEL="gpt-4o-mini"                  # optional
+
+sal init --ai
+```
+
+Always review and edit `sal-manifest.json` before submitting.
+
+---
+
+### `sal validate [file]`
+
+Validates a manifest JSON file (defaults to `sal-manifest.json`) against the embedded `manifest-v0.1.schema.json`. Prints field-level errors if invalid, or the RFC 8785 (JCS) canonicalized SHA-256 digest if valid.
+
+```bash
+sal validate
+sal validate path/to/sal-manifest.json
+```
+
+---
+
+### `sal submit [file]`
+
+Validates the manifest (defaults to `sal-manifest.json`), canonicalizes it using RFC 8785 (JCS), signs the canonical bytes with your local Ed25519 private key, and submits `{ "manifest": ..., "signature": ... }` to `POST <log-url>/v1/submit`.
+
+| Flag | Environment Variable | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--log-url` | `SAL_LOG_URL` | `http://localhost:8080` | Target `SAL-log` URL |
+| `--token` | `SAL_AUTH_TOKEN` | — | Bearer authentication token |
+| `--key` | — | `~/.sal/identity.key` | Path to Ed25519 private key |
+
+```bash
+sal submit --log-url http://localhost:8080 --token "$SAL_AUTH_TOKEN"
+```
+
+---
+
+### `sal status`
+
+Queries `<log-url>/healthz` and `<log-url>/checkpoint` and prints the log health status, origin, current tree size, and root hash.
+
+```bash
+sal status --log-url http://localhost:8080
+```
+
+---
+
+## Development
+
+```bash
+# Run unit tests
+make test
+
+# Run static analysis
+make vet
+
+# Build local binary
+make build
+```
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for attribution details.

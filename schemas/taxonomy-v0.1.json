@@ -1,0 +1,77 @@
+{
+  "version": "taxonomy-v0.1",
+  "domains": [
+    {
+      "id": "developer-tools",
+      "name": "Developer Tools & CLIs",
+      "description": "Command-line utilities, build systems, linters, debuggers, and IDE tooling.",
+      "suggested_tags": ["cli", "build-tool", "testing", "linter", "code-generation", "git"]
+    },
+    {
+      "id": "infrastructure-cloud",
+      "name": "Infrastructure, DevOps & Cloud",
+      "description": "Container orchestration, IaC, CI/CD, observability, and cloud-native services.",
+      "suggested_tags": ["kubernetes", "containers", "observability", "ci-cd", "iac", "serverless"]
+    },
+    {
+      "id": "security-cryptography",
+      "name": "Security, Privacy & Cryptography",
+      "description": "Transparency logs, signing tools, scanners, identity, and cryptographic libraries.",
+      "suggested_tags": ["transparency-log", "ed25519", "supply-chain", "auth", "encryption", "audit"]
+    },
+    {
+      "id": "ai-ml",
+      "name": "AI, Machine Learning & Data Science",
+      "description": "Model inference, training frameworks, agents, embeddings, and analytics pipelines.",
+      "suggested_tags": ["llm", "inference", "agents", "rag", "data-pipeline", "evaluation"]
+    },
+    {
+      "id": "web-applications",
+      "name": "Web Applications & SaaS",
+      "description": "Full-stack web apps, APIs, dashboards, CMS, and browser-based software.",
+      "suggested_tags": ["web", "api", "saas", "frontend", "dashboard", "self-hosted"]
+    },
+    {
+      "id": "databases-storage",
+      "name": "Databases, Storage & Messaging",
+      "description": "Relational/NoSQL databases, key-value stores, object storage, and message queues.",
+      "suggested_tags": ["sql", "nosql", "kv-store", "queue", "search", "object-storage"]
+    },
+    {
+      "id": "networking-distributed",
+      "name": "Networking & Distributed Systems",
+      "description": "Proxies, DNS, service meshes, consensus engines, and peer-to-peer protocols.",
+      "suggested_tags": ["proxy", "dns", "p2p", "rpc", "consensus", "vpn"]
+    },
+    {
+      "id": "desktop-mobile",
+      "name": "Desktop & Mobile Applications",
+      "description": "Native or cross-platform client apps for Linux, macOS, Windows, iOS, and Android.",
+      "suggested_tags": ["desktop", "mobile", "cross-platform", "offline-first", "gui"]
+    },
+    {
+      "id": "games-interactive",
+      "name": "Games & Interactive Media",
+      "description": "Video games, game engines, mods, graphics shaders, and interactive simulations.",
+      "suggested_tags": ["indie-game", "game-engine", "multiplayer", "2d", "3d", "modding"]
+    },
+    {
+      "id": "embedded-iot",
+      "name": "Embedded, Firmware & IoT",
+      "description": "Microcontroller firmware, RTOS components, robotics controllers, and hardware drivers.",
+      "suggested_tags": ["firmware", "rtos", "robotics", "iot", "driver", "hardware"]
+    },
+    {
+      "id": "scientific-computing",
+      "name": "Scientific Computing & Simulation",
+      "description": "Numerical solvers, bioinformatics, physics engines, and research tooling.",
+      "suggested_tags": ["simulation", "numerical", "bioinformatics", "visualization", "research"]
+    },
+    {
+      "id": "libraries-sdks",
+      "name": "Libraries, Frameworks & SDKs",
+      "description": "Reusable software packages, protocol implementations, and language SDKs.",
+      "suggested_tags": ["sdk", "library", "framework", "parser", "protocol"]
+    }
+  ]
+}

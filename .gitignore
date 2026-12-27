@@ -1,0 +1,4 @@
+/sal
+/dist/
+*.test
+coverage.out
