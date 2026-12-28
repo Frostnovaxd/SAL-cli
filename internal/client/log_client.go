@@ -12,8 +12,16 @@ import (
 	"time"
 )
 
-// DefaultLogURL is the default SAL-log endpoint used when none is specified.
-const DefaultLogURL = "http://localhost:8080"
+const (
+	// DefaultLogURL is the default SAL-log endpoint used when none is specified.
+	DefaultLogURL = "https://sal-log.arflabs.dev"
+	// DefaultAPIURL is the default SAL API endpoint.
+	DefaultAPIURL = "https://sal-api.arflabs.dev"
+	// DefaultSiteURL is the default SAL explorer portal URL.
+	DefaultSiteURL = "https://sal.arflabs.dev"
+	// DefaultLogOrigin is the canonical checkpoint origin for the public SAL log.
+	DefaultLogOrigin = "arflabs.dev/sal/v1"
+)
 
 // LogClient communicates with a SAL-log HTTP service.
 type LogClient struct {

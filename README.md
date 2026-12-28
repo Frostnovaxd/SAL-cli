@@ -44,11 +44,13 @@ sal init
 sal validate
 
 # 5. Canonicalize (RFC 8785), sign, and submit to a SAL-log instance
-sal submit --log-url https://log.example.com --token "$SAL_AUTH_TOKEN"
+sal submit --log-url https://sal-log.arflabs.dev --token "$SAL_AUTH_TOKEN"
 
 # 6. Check log health and latest checkpoint
-sal status --log-url https://log.example.com
+sal status --log-url https://sal-log.arflabs.dev --origin arflabs.dev/sal/v1
 ```
+
+Browse submitted entries and checkpoints in the public explorer portal at [https://sal.arflabs.dev](https://sal.arflabs.dev).
 
 ---
 
@@ -58,8 +60,10 @@ sal status --log-url https://log.example.com
 
 | Flag | Environment Variable | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `--log-url` | `SAL_LOG_URL` | `http://localhost:8080` | Base URL of the target `SAL-log` instance |
+| `--log-url` | `SAL_LOG_URL` | `https://sal-log.arflabs.dev` | Base URL of the target `SAL-log` instance |
 | `--config` | — | `~/.sal/config.json` | Optional JSON config file for default `log_url`, `key_path`, and `token` |
+
+Flag precedence: `--log-url` > `SAL_LOG_URL` > `~/.sal/config.json` > default (`https://sal-log.arflabs.dev`).
 
 ---
 
@@ -133,12 +137,12 @@ Validates the manifest (defaults to `sal-manifest.json`), canonicalizes it using
 
 | Flag | Environment Variable | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `--log-url` | `SAL_LOG_URL` | `http://localhost:8080` | Target `SAL-log` URL |
+| `--log-url` | `SAL_LOG_URL` | `https://sal-log.arflabs.dev` | Target `SAL-log` URL |
 | `--token` | `SAL_AUTH_TOKEN` | — | Bearer authentication token |
 | `--key` | — | `~/.sal/identity.key` | Path to Ed25519 private key |
 
 ```bash
-sal submit --log-url http://localhost:8080 --token "$SAL_AUTH_TOKEN"
+sal submit --log-url https://sal-log.arflabs.dev --token "$SAL_AUTH_TOKEN"
 ```
 
 ---
@@ -155,7 +159,7 @@ Submits an append-only `METADATA_UPDATE` event (`spec_version: "0.1.2"`) targeti
 | `--version` | — | — | Updated release or version string |
 | `--license` | — | — | Updated SPDX license expression |
 | `--key` | — | `~/.sal/identity.key` | Path to Ed25519 private key |
-| `--log-url` | `SAL_LOG_URL` | `http://localhost:8080` | Target `SAL-log` URL |
+| `--log-url` | `SAL_LOG_URL` | `https://sal-log.arflabs.dev` | Target `SAL-log` URL |
 | `--token` | `SAL_AUTH_TOKEN` | — | Bearer authentication token |
 | `--dry-run` | — | `false` | Print validated, RFC 8785 canonicalized JSON without submitting |
 
@@ -171,7 +175,7 @@ sal update 42 \
 sal update 42 \
   --homepage-url https://example.com \
   --version 1.1.0 \
-  --log-url http://localhost:8080 \
+  --log-url https://sal-log.arflabs.dev \
   --token "$SAL_AUTH_TOKEN"
 ```
 
@@ -179,10 +183,10 @@ sal update 42 \
 
 ### `sal status`
 
-Queries `<log-url>/healthz` and `<log-url>/checkpoint` and prints the log health status, origin, current tree size, and root hash.
+Queries `<log-url>/healthz` and `<log-url>/checkpoint` and prints the log health status, origin, current tree size, and root hash. Pass `--origin` (or set `SAL_LOG_ORIGIN`) to verify the checkpoint origin independently of the serving hostname.
 
 ```bash
-sal status --log-url http://localhost:8080
+sal status --log-url https://sal-log.arflabs.dev --origin arflabs.dev/sal/v1
 ```
 
 ---

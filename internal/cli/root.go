@@ -93,7 +93,7 @@ func loadFileConfig(path string) FileConfig {
 }
 
 func resolveLogURL(cmd *cobra.Command, opts *GlobalOptions) string {
-	if cmd.Flags().Changed("log-url") {
+	if cmd.Flags().Changed("log-url") || cmd.InheritedFlags().Changed("log-url") || cmd.PersistentFlags().Changed("log-url") {
 		return opts.LogURL
 	}
 	if envURL := strings.TrimSpace(os.Getenv("SAL_LOG_URL")); envURL != "" {
@@ -102,5 +102,19 @@ func resolveLogURL(cmd *cobra.Command, opts *GlobalOptions) string {
 	if cfg := loadFileConfig(opts.ConfigPath); strings.TrimSpace(cfg.LogURL) != "" {
 		return strings.TrimSpace(cfg.LogURL)
 	}
-	return opts.LogURL
+	return client.DefaultLogURL
+}
+
+func resolveSiteURL() string {
+	if envURL := strings.TrimSpace(os.Getenv("SAL_SITE_URL")); envURL != "" {
+		return strings.TrimRight(envURL, "/")
+	}
+	return client.DefaultSiteURL
+}
+
+func resolveAPIURL() string {
+	if envURL := strings.TrimSpace(os.Getenv("SAL_API_URL")); envURL != "" {
+		return strings.TrimRight(envURL, "/")
+	}
+	return client.DefaultAPIURL
 }
