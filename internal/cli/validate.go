@@ -51,7 +51,7 @@ prints the RFC 8785 (JCS) canonicalized SHA-256 digest.`,
 			digest := manifest.DigestSHA256(canonical)
 
 			out := cmd.OutOrStdout()
-			fmt.Fprintf(out, "Valid manifest (%s): %s\n", manifest.SchemaVersion, path)
+			fmt.Fprintf(out, "Valid manifest (v%s): %s\n", manifest.SpecVersion, path)
 			fmt.Fprintf(out, "Canonical SHA-256: %s\n", digest)
 			return nil
 		},

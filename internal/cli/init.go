@@ -9,7 +9,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -28,14 +27,15 @@ func newInitCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Create a manifest-v0.1 file for the current repository",
-		Long: `Scan the current directory and generate a sal-manifest.json file.
+		Short: "Create a SAL manifest (v0.1.1) file for the current repository",
+		Long: `Scan the current directory and generate a sal-manifest.json file conforming
+to the SAL Functional Manifest (v0.1.1) specification.
 
 Automatically detects git HEAD commit SHA, SPDX license identifier, and
 primary programming languages from local project metadata.
 
 In manual mode (default), sal prompts interactively for domain selection,
-domain profile, publisher info, and verifiable claims.
+tags, claims, technical metadata, and domain_profile (general_software or game).
 
 In AI-assisted mode (--ai), sal reads only local README and top-level
 metadata files (never uploading source trees) and uses your own LLM API
@@ -95,7 +95,7 @@ key via SAL_AI_API_KEY (plus optional SAL_AI_BASE_URL and SAL_AI_MODEL).`,
 
 			if useAI {
 				fmt.Fprintf(out, "\nReminder: Review and edit %s carefully before running `sal submit`.\n", outFile)
-				fmt.Fprintln(out, "Verify publisher.domain, publisher.public_key, and every claim against your codebase.")
+				fmt.Fprintln(out, "Verify signer.public_key, canonical_urls, and every claim against your codebase.")
 			}
 
 			return nil
@@ -105,7 +105,7 @@ key via SAL_AI_API_KEY (plus optional SAL_AI_BASE_URL and SAL_AI_MODEL).`,
 	cmd.Flags().BoolVar(&useAI, "ai", false, "Use a BYOK LLM (SAL_AI_API_KEY) to draft sal-manifest.json from README and metadata")
 	cmd.Flags().StringVar(&outFile, "out", manifest.DefaultManifestFile, "Output manifest file path")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing manifest file if present")
-	cmd.Flags().StringVar(&keyPath, "key", "", "Path to Ed25519 private key to auto-fill publisher.public_key (default: ~/.sal/identity.key)")
+	cmd.Flags().StringVar(&keyPath, "key", "", "Path to Ed25519 private key to auto-fill signer.public_key (default: ~/.sal/identity.key)")
 
 	return cmd
 }
@@ -131,51 +131,63 @@ func detectLocalPublicKey(keyPath string) string {
 }
 
 func mergeDetectedFields(m *manifest.Manifest, repo *manifest.RepoInfo, pubKey string) {
-	m.SchemaVersion = manifest.SchemaVersion
+	if m.SpecVersion == "" {
+		m.SpecVersion = manifest.SpecVersion
+	}
+	m.EventType = manifest.EventTypeSubmission
+
 	if m.Project.Name == "" {
 		m.Project.Name = repo.ProjectName
 	}
 	if m.Project.License == "" {
 		m.Project.License = repo.License
 	}
-	if len(m.Project.PrimaryLanguages) == 0 {
-		m.Project.PrimaryLanguages = repo.PrimaryLanguages
-	}
 	if m.Project.RepositoryURL == "" && repo.RepositoryURL != "" {
 		m.Project.RepositoryURL = repo.RepositoryURL
 	}
-	if m.Project.DomainProfile != "general_software" && m.Project.DomainProfile != "game" {
-		m.Project.DomainProfile = "general_software"
+	if len(m.Project.CanonicalURLs) == 0 && repo.RepositoryURL != "" {
+		m.Project.CanonicalURLs = []string{repo.RepositoryURL}
 	}
 
+	m.Signer.KeyAlgorithm = "ed25519"
 	if pubKey != "" {
-		m.Publisher.PublicKey = pubKey
-	} else if m.Publisher.PublicKey == "" {
-		m.Publisher.PublicKey = "REPLACE_WITH_BASE64_ED25519_PUBLIC_KEY_FROM_SAL_KEYGEN"
-	}
-	if m.Publisher.Domain == "" {
-		m.Publisher.Domain = "example.com"
+		m.Signer.PublicKey = pubKey
+	} else if m.Signer.PublicKey == "" {
+		m.Signer.PublicKey = "REPLACE_WITH_ED25519_PUBLIC_KEY"
 	}
 
+	if len(m.Technical.Languages) == 0 {
+		m.Technical.Languages = repo.PrimaryLanguages
+	}
+	if len(m.Technical.Platforms) == 0 {
+		m.Technical.Platforms = []string{"linux", "macos", "windows"}
+	}
+	if len(m.Technical.Interfaces) == 0 {
+		m.Technical.Interfaces = []string{"cli"}
+	}
 	if repo.GitCommitSHA != "" {
-		m.ArtifactProof.Type = "git_commit"
-		m.ArtifactProof.Value = repo.GitCommitSHA
-	} else if m.ArtifactProof.Type == "" {
-		m.ArtifactProof.Type = "git_commit"
-		m.ArtifactProof.Value = "0000000000000000000000000000000000000000"
-	}
-	if m.ArtifactProof.RepositoryURL == "" && repo.RepositoryURL != "" {
-		m.ArtifactProof.RepositoryURL = repo.RepositoryURL
+		m.Technical.ArtifactProof.Type = "git_commit"
+		m.Technical.ArtifactProof.Hash = repo.GitCommitSHA
+	} else if m.Technical.ArtifactProof.Type == "" {
+		m.Technical.ArtifactProof.Type = "git_commit"
+		m.Technical.ArtifactProof.Hash = "0000000000000000000000000000000000000000"
 	}
 
-	m.CreatedAtUTC = time.Now().UTC().Format(time.RFC3339)
+	if len(m.DomainProfile) == 0 {
+		defaultProfile, _ := json.Marshal(manifest.GeneralSoftwareProfile{
+			ProfileType:      "general_software",
+			DeploymentModel:  "local_binary",
+			PrimaryWorkflows: []string{"Run the tool locally to process project inputs"},
+		})
+		m.DomainProfile = defaultProfile
+	}
 }
 
 func runInteractiveInit(in io.Reader, out io.Writer, repo *manifest.RepoInfo, taxonomy *manifest.Taxonomy, pubKey string) (*manifest.Manifest, error) {
 	scanner := bufio.NewScanner(in)
 
-	fmt.Fprintln(out, "SAL Manifest Initialization (manifest-v0.1)")
-	fmt.Fprintln(out, "-------------------------------------------")
+	fmt.Fprintln(out, "SAL Functional Manifest Initialization (v0.1.1)")
+	fmt.Fprintln(out, "-----------------------------------------------")
 	fmt.Fprintf(out, "Detected project:   %s\n", repo.ProjectName)
 	fmt.Fprintf(out, "Detected license:   %s\n", repo.License)
 	fmt.Fprintf(out, "Detected languages: %s\n", strings.Join(repo.PrimaryLanguages, ", "))
@@ -187,39 +199,57 @@ func runInteractiveInit(in io.Reader, out io.Writer, repo *manifest.RepoInfo, ta
 	fmt.Fprintln(out)
 
 	projectName := promptDefault(scanner, out, "Project name", repo.ProjectName)
-	description := promptDefault(scanner, out, "Short project description (optional)", repo.Description)
-	license := promptDefault(scanner, out, "SPDX license identifier", repo.License)
-	pubDomain := promptRequired(scanner, out, "Publisher domain (hosts /.well-known/sal.txt, e.g. example.com)")
+	license := promptDefault(scanner, out, "SPDX license expression", repo.License)
+	repoURL := promptDefault(scanner, out, "Repository URL (optional)", repo.RepositoryURL)
+
+	var canonicalURLs []string
+	if repoURL != "" {
+		canonicalURLs = []string{repoURL}
+	}
 
 	if pubKey == "" {
-		pubKey = promptDefault(scanner, out, "Publisher Ed25519 public key (base64)", "REPLACE_WITH_BASE64_ED25519_PUBLIC_KEY_FROM_SAL_KEYGEN")
+		pubKey = promptDefault(scanner, out, "Signer Ed25519 public key (base64/hex)", "REPLACE_WITH_ED25519_PUBLIC_KEY")
 	} else {
 		fmt.Fprintf(out, "Using local public key: %s\n", pubKey)
 	}
 
-	// Domain selection from embedded taxonomy.
-	fmt.Fprintln(out, "\nSelect a top-level domain:")
+	var identityProofs []manifest.IdentityProof
+	dnsDomain := promptDefault(scanner, out, "Publisher domain for /.well-known/sal.txt proof (optional, e.g. example.com)", "")
+	if dnsDomain != "" {
+		proofURL := dnsDomain
+		if !strings.HasPrefix(proofURL, "http://") && !strings.HasPrefix(proofURL, "https://") {
+			proofURL = "https://" + strings.TrimSuffix(proofURL, "/") + "/.well-known/sal.txt"
+		}
+		identityProofs = append(identityProofs, manifest.IdentityProof{
+			Type:  "well_known_dns",
+			Value: proofURL,
+		})
+	}
+
+	// Layer 1: Domain & Tags from embedded taxonomy.
+	fmt.Fprintln(out, "\nLayer 1 — Select a top-level domain:")
 	for i, d := range taxonomy.Domains {
-		fmt.Fprintf(out, "  %2d) %-24s %s\n", i+1, d.ID, d.Name)
+		fmt.Fprintf(out, "  %2d) %-22s %s\n", i+1, d.ID, d.Name)
 	}
-	domainChoice := promptDomain(scanner, out, taxonomy)
+	selectedDomain := promptDomain(scanner, out, taxonomy)
 
-	// Domain profile selection.
-	fmt.Fprintln(out, "\nSelect a domain_profile:")
-	fmt.Fprintln(out, "  1) general_software (default)")
-	fmt.Fprintln(out, "  2) game")
-	profileInput := promptDefault(scanner, out, "Domain profile [1-2]", "1")
-	domainProfile := "general_software"
-	if strings.TrimSpace(profileInput) == "2" || strings.EqualFold(strings.TrimSpace(profileInput), "game") {
-		domainProfile = "game"
+	defaultTag := "cli"
+	if len(selectedDomain.StarterTags) > 0 {
+		defaultTag = selectedDomain.StarterTags[0]
+		fmt.Fprintf(out, "Starter tags for %s: %s\n", selectedDomain.ID, strings.Join(selectedDomain.StarterTags, ", "))
+	}
+	tagsRaw := promptDefault(scanner, out, "Tags (comma-separated, lowercase kebab-case)", defaultTag)
+	tags := splitCSV(tagsRaw)
+	if len(tags) == 0 {
+		tags = []string{defaultTag}
 	}
 
-	// Claims.
-	fmt.Fprintln(out, "\nSoftware authenticity claims:")
-	targetUser := promptRequired(scanner, out, "Target user (who is this software built for?)")
-	problemStatement := promptMinLen(scanner, out, "Problem statement (min 10 chars)", 10)
+	// Layer 2: Strictly descriptive functional claims.
+	fmt.Fprintln(out, "\nLayer 2 — Functional claims (strictly descriptive, marketing-free):")
+	targetUser := promptMinLen(scanner, out, "Target user (5–240 chars)", 5)
+	problemStatement := promptMinLen(scanner, out, "Problem statement (20–1000 chars)", 20)
 
-	fmt.Fprintln(out, "\nEnter 3 to 7 concrete functional claims (leave blank after 3 to finish):")
+	fmt.Fprintln(out, "\nEnter 3 to 7 concrete functional claims (min 15 chars each; leave blank after 3 to finish):")
 	claims := make([]string, 0, 7)
 	for i := 1; i <= 7; i++ {
 		label := fmt.Sprintf("Functional claim %d", i)
@@ -239,48 +269,110 @@ func runInteractiveInit(in io.Reader, out io.Writer, repo *manifest.RepoInfo, ta
 			i--
 			continue
 		}
-		if len(val) < 5 {
-			fmt.Fprintln(out, "  Claim must be at least 5 characters.")
+		if len(val) < 15 {
+			fmt.Fprintln(out, "  Claim must be at least 15 characters.")
 			i--
 			continue
 		}
 		claims = append(claims, val)
 	}
 
-	artifactValue := repo.GitCommitSHA
-	if artifactValue == "" {
-		artifactValue = promptDefault(scanner, out, "Git commit SHA (artifact_proof.value)", "0000000000000000000000000000000000000000")
+	// Layer 3: Technical stack & artifact proof.
+	fmt.Fprintln(out, "\nLayer 3 — Technical stack & artifact proof:")
+	platformsRaw := promptDefault(scanner, out, "Target platforms (comma-separated)", "linux,macos,windows")
+	interfacesRaw := promptDefault(scanner, out, "Interfaces (comma-separated, e.g. cli,rest-api,gui,sdk)", "cli")
+
+	artifactHash := repo.GitCommitSHA
+	if artifactHash == "" {
+		artifactHash = promptDefault(scanner, out, "Git commit SHA (artifact_proof.hash)", "0000000000000000000000000000000000000000")
+	}
+
+	// Layer 4: Domain profile (general_software or game).
+	fmt.Fprintln(out, "\nLayer 4 — Select a domain_profile:")
+	fmt.Fprintln(out, "  1) general_software")
+	fmt.Fprintln(out, "  2) game")
+	defaultProfileChoice := "1"
+	if selectedDomain.DefaultProfile == "game" {
+		defaultProfileChoice = "2"
+	}
+	profileChoice := promptDefault(scanner, out, "Domain profile [1-2]", defaultProfileChoice)
+
+	var domainProfileBytes []byte
+	if strings.TrimSpace(profileChoice) == "2" || strings.EqualFold(strings.TrimSpace(profileChoice), "game") {
+		genresRaw := promptDefault(scanner, out, "Genres (comma-separated, e.g. roguelike,deckbuilder)", "roguelike")
+		perspective := promptDefault(scanner, out, "Dimension/perspective (2d_top_down, 2d_side_scroller, 2d_isometric, 2.5d_isometric, 3d_first_person, 3d_third_person, 3d_top_down, text_ui_only, vr_xr)", "2d_top_down")
+		artStyle := promptMinLen(scanner, out, "Art style (min 3 chars, e.g. 16-bit pixel art)", 3)
+		coreLoop := promptMinLen(scanner, out, "Core gameplay loop (min 20 chars)", 20)
+		monetization := promptDefault(scanner, out, "Monetization (free_open_source, free_no_iap, premium_paid, freemium_cosmetic, freemium_gameplay, subscription, ad_supported)", "free_open_source")
+
+		gp := manifest.GameProfile{
+			ProfileType:          "game",
+			Genre:                splitCSV(genresRaw),
+			DimensionPerspective: perspective,
+			ArtStyle:             artStyle,
+			CoreLoop:             coreLoop,
+			Monetization:         monetization,
+		}
+		domainProfileBytes, _ = json.Marshal(gp)
+	} else {
+		deployModel := promptDefault(scanner, out, "Deployment model (local_binary, library_sdk, self_hosted_service, cloud_saas, browser_client, specification_protocol, hybrid)", "local_binary")
+		workflow := promptMinLen(scanner, out, "Primary workflow (min 10 chars)", 10)
+
+		gsp := manifest.GeneralSoftwareProfile{
+			ProfileType:      "general_software",
+			DeploymentModel:  deployModel,
+			PrimaryWorkflows: []string{workflow},
+		}
+		domainProfileBytes, _ = json.Marshal(gsp)
 	}
 
 	m := &manifest.Manifest{
-		SchemaVersion: manifest.SchemaVersion,
+		SpecVersion: manifest.SpecVersion,
+		EventType:   manifest.EventTypeSubmission,
 		Project: manifest.Project{
-			Name:             projectName,
-			Description:      description,
-			RepositoryURL:    repo.RepositoryURL,
-			License:          license,
-			PrimaryLanguages: repo.PrimaryLanguages,
-			Domain:           domainChoice,
-			DomainProfile:    domainProfile,
+			Name:          projectName,
+			RepositoryURL: repoURL,
+			CanonicalURLs: canonicalURLs,
+			License:       license,
 		},
-		Publisher: manifest.Publisher{
-			Domain:    pubDomain,
-			PublicKey: pubKey,
+		Signer: manifest.Signer{
+			KeyAlgorithm:   "ed25519",
+			PublicKey:      pubKey,
+			IdentityProofs: identityProofs,
 		},
-		ArtifactProof: manifest.ArtifactProof{
-			Type:          "git_commit",
-			Value:         artifactValue,
-			RepositoryURL: repo.RepositoryURL,
+		Taxonomy: manifest.ManifestTaxonomy{
+			Domain: selectedDomain.ID,
+			Tags:   tags,
 		},
 		Claims: manifest.Claims{
 			TargetUser:       targetUser,
 			ProblemStatement: problemStatement,
 			FunctionalClaims: claims,
 		},
-		CreatedAtUTC: time.Now().UTC().Format(time.RFC3339),
+		Technical: manifest.Technical{
+			Languages:  repo.PrimaryLanguages,
+			Platforms:  splitCSV(platformsRaw),
+			Interfaces: splitCSV(interfacesRaw),
+			ArtifactProof: manifest.ArtifactProof{
+				Type: "git_commit",
+				Hash: artifactHash,
+			},
+		},
+		DomainProfile: domainProfileBytes,
 	}
 
 	return m, nil
+}
+
+func splitCSV(s string) []string {
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func promptDefault(scanner *bufio.Scanner, out io.Writer, label, def string) string {
@@ -323,19 +415,19 @@ func promptMinLen(scanner *bufio.Scanner, out io.Writer, label string, minLen in
 	}
 }
 
-func promptDomain(scanner *bufio.Scanner, out io.Writer, taxonomy *manifest.Taxonomy) string {
+func promptDomain(scanner *bufio.Scanner, out io.Writer, taxonomy *manifest.Taxonomy) manifest.TaxonomyDomain {
 	for {
 		fmt.Fprintf(out, "Domain [1-%d]: ", len(taxonomy.Domains))
 		if !scanner.Scan() {
-			return taxonomy.Domains[0].ID
+			return taxonomy.Domains[0]
 		}
 		raw := strings.TrimSpace(scanner.Text())
 		if idx, err := strconv.Atoi(raw); err == nil && idx >= 1 && idx <= len(taxonomy.Domains) {
-			return taxonomy.Domains[idx-1].ID
+			return taxonomy.Domains[idx-1]
 		}
 		for _, d := range taxonomy.Domains {
 			if d.ID == raw {
-				return d.ID
+				return d
 			}
 		}
 		fmt.Fprintf(out, "  Enter a number between 1 and %d (or a valid domain ID).\n", len(taxonomy.Domains))

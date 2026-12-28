@@ -46,7 +46,7 @@ func ConfigFromEnv() Config {
 	}
 }
 
-// Autofill uses the user's configured LLM provider to generate a draft manifest-v0.1
+// Autofill uses the user's configured LLM provider to generate a draft SAL Functional Manifest (v0.1.1)
 // strictly from the local README and top-level metadata files.
 func Autofill(ctx context.Context, cfg Config, repo *manifest.RepoInfo, taxonomy *manifest.Taxonomy) (*manifest.Manifest, error) {
 	if cfg.APIKey == "" {
@@ -104,53 +104,75 @@ func buildSystemPrompt(taxonomy *manifest.Taxonomy) string {
 	var domains []string
 	if taxonomy != nil {
 		for _, d := range taxonomy.Domains {
-			domains = append(domains, fmt.Sprintf("- %s (%s): %s", d.ID, d.Name, d.Description))
+			domains = append(domains, fmt.Sprintf("- %s (%s): %s | starter_tags: %s",
+				d.ID, d.Name, d.Description, strings.Join(d.StarterTags, ", ")))
 		}
 	}
 
-	return fmt.Sprintf(`You are generating a Software Authenticity Ledger (SAL) manifest-v0.1 JSON document from a project's README and top-level metadata files.
+	return fmt.Sprintf(`You are generating a Software Authenticity Ledger (SAL) Functional Manifest (v0.1.1) JSON document from a project's README and top-level metadata files.
 
 Output ONLY a single valid JSON object. Do not include markdown fences, commentary, or extra keys.
 
 Required JSON structure:
 {
-  "schema_version": "manifest-v0.1",
+  "spec_version": "0.1.1",
+  "event_type": "SUBMISSION",
   "project": {
     "name": "string",
-    "description": "short summary string",
     "repository_url": "optional https URL",
-    "license": "SPDX identifier",
-    "primary_languages": ["Go"],
+    "canonical_urls": ["optional array of official https URLs"],
+    "license": "SPDX identifier"
+  },
+  "signer": {
+    "key_algorithm": "ed25519",
+    "public_key": "REPLACE_WITH_ED25519_PUBLIC_KEY"
+  },
+  "taxonomy": {
     "domain": "one of the allowed domain IDs below",
-    "tags": ["lowercase-kebab-case"],
-    "domain_profile": "general_software" or "game"
-  },
-  "publisher": {
-    "domain": "example.com",
-    "public_key": "REPLACE_WITH_BASE64_ED25519_PUBLIC_KEY"
-  },
-  "artifact_proof": {
-    "type": "git_commit",
-    "value": "commit sha or placeholder"
+    "tags": ["1 to 10 lowercase kebab-case tags (3-50 chars, ^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$)"]
   },
   "claims": {
-    "target_user": "concise description of intended users",
-    "problem_statement": "concise description of the core problem solved (10+ chars)",
+    "target_user": "concise description of intended users (5-240 chars)",
+    "problem_statement": "objective, marketing-free problem statement (20-1000 chars)",
     "functional_claims": [
-      "3 to 7 concrete, verifiable functional claims grounded strictly in the provided docs"
-    ],
-    "non_goals": ["optional explicit non-goals"]
+      "3 to 7 concrete, observable functional capabilities (each 15-400 chars)"
+    ]
   },
-  "created_at_utc": "RFC3339 UTC timestamp"
+  "technical": {
+    "languages": ["Go"],
+    "platforms": ["linux", "macos", "windows"],
+    "interfaces": ["cli"],
+    "artifact_proof": {
+      "type": "git_commit",
+      "hash": "40-char commit sha"
+    }
+  },
+  "domain_profile": {
+    "profile_type": "general_software",
+    "deployment_model": "local_binary | library_sdk | self_hosted_service | cloud_saas | browser_client | specification_protocol | hybrid",
+    "data_persistence": "stateless | local_files | embedded_db | client_server_db | append_only_log | distributed_ledger | object_storage",
+    "primary_workflows": ["1 to 6 core workflows (each 10-300 chars)"]
+  }
 }
 
-Allowed project.domain values:
+If the project is a game (taxonomy.domain == "game"), use this domain_profile instead:
+{
+  "profile_type": "game",
+  "genre": ["1 to 5 genres"],
+  "dimension_perspective": "2d_top_down | 2d_side_scroller | 2d_isometric | 2.5d_isometric | 3d_first_person | 3d_third_person | 3d_top_down | text_ui_only | vr_xr",
+  "art_style": "3-120 chars",
+  "core_loop": "20-600 chars",
+  "monetization": "free_open_source | free_no_iap | premium_paid | freemium_cosmetic | freemium_gameplay | subscription | ad_supported"
+}
+
+Allowed taxonomy.domain values and starter tags:
 %s
 
 Rules:
-- Keep claims factual and grounded in the supplied README and metadata. Do not invent features.
-- functional_claims MUST contain between 3 and 7 concise items.
-- tags MUST be lowercase alphanumeric with hyphens only (^[a-z0-9][a-z0-9-]*$).`, strings.Join(domains, "\n"))
+- Keep claims strictly descriptive, factual, and grounded in the supplied README and metadata. Do not make novelty or marketing claims.
+- functional_claims MUST contain 3 to 7 unique items, each at least 15 characters long.
+- problem_statement MUST be at least 20 characters long.
+- tags MUST contain 1 to 10 unique lowercase kebab-case tags matching ^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$.`, strings.Join(domains, "\n"))
 }
 
 func buildUserPrompt(repo *manifest.RepoInfo) string {

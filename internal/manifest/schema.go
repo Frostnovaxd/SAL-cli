@@ -12,83 +12,146 @@ import (
 
 	"github.com/gowebpki/jcs"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 
 	"github.com/Frostnovaxd/SAL-cli/schemas"
 )
 
 const (
-	// SchemaVersion is the supported SAL manifest schema version.
-	SchemaVersion = "manifest-v0.1"
+	// SpecVersion is the default SAL manifest specification version.
+	SpecVersion = "0.1.1"
+	// MetadataUpdateSpecVersion is the SAL specification version for METADATA_UPDATE events.
+	MetadataUpdateSpecVersion = "0.1.2"
+	// EventTypeSubmission is the SAL log event discriminator for functional manifests.
+	EventTypeSubmission = "SUBMISSION"
+	// EventTypeMetadataUpdate is the SAL log event discriminator for append-only metadata updates.
+	EventTypeMetadataUpdate = "METADATA_UPDATE"
 	// DefaultManifestFile is the default manifest filename in a project root.
 	DefaultManifestFile = "sal-manifest.json"
 )
 
-// Manifest represents a SAL manifest-v0.1 document.
+// Manifest represents a SAL Functional Manifest (v0.1 / v0.1.1).
 type Manifest struct {
-	SchemaVersion string        `json:"schema_version"`
-	Project       Project       `json:"project"`
-	Publisher     Publisher     `json:"publisher"`
-	ArtifactProof ArtifactProof `json:"artifact_proof"`
-	Claims        Claims        `json:"claims"`
-	CreatedAtUTC  string        `json:"created_at_utc"`
+	SpecVersion   string           `json:"spec_version"`
+	EventType     string           `json:"event_type"`
+	Project       Project          `json:"project"`
+	Signer        Signer           `json:"signer"`
+	Taxonomy      ManifestTaxonomy `json:"taxonomy"`
+	Claims        Claims           `json:"claims"`
+	Technical     Technical        `json:"technical"`
+	DomainProfile json.RawMessage  `json:"domain_profile"`
 }
 
-// Project describes the software project being attested.
+// Project describes public metadata identifying the software project.
 type Project struct {
-	Name             string   `json:"name"`
-	Description      string   `json:"description,omitempty"`
-	RepositoryURL    string   `json:"repository_url,omitempty"`
-	HomepageURL      string   `json:"homepage_url,omitempty"`
-	License          string   `json:"license"`
-	PrimaryLanguages []string `json:"primary_languages"`
-	Domain           string   `json:"domain"`
-	Tags             []string `json:"tags,omitempty"`
-	DomainProfile    string   `json:"domain_profile"`
+	Name          string   `json:"name"`
+	Version       string   `json:"version,omitempty"`
+	URL           string   `json:"url,omitempty"`
+	HomepageURL   string   `json:"homepage_url,omitempty"`
+	RepositoryURL string   `json:"repository_url,omitempty"`
+	CanonicalURLs []string `json:"canonical_urls,omitempty"`
+	License       string   `json:"license"`
 }
 
-// Publisher identifies the entity signing the manifest.
-type Publisher struct {
-	Domain    string `json:"domain"`
-	PublicKey string `json:"public_key"`
-	Contact   string `json:"contact,omitempty"`
+// Signer identifies the cryptographic identity signing the manifest.
+type Signer struct {
+	KeyAlgorithm   string          `json:"key_algorithm"`
+	PublicKey      string          `json:"public_key"`
+	IdentityProofs []IdentityProof `json:"identity_proofs,omitempty"`
+	Signature      string          `json:"signature,omitempty"`
 }
 
-// ArtifactProof cryptographically binds the manifest to a concrete artifact or commit.
-type ArtifactProof struct {
-	Type          string `json:"type"`
-	Value         string `json:"value"`
-	RepositoryURL string `json:"repository_url,omitempty"`
+// IdentityProof binds the signer's public key to a domain or Git identity.
+type IdentityProof struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
 }
 
-// Claims holds the publisher's verifiable declarations about the software.
+// ManifestTaxonomy is Layer 1: fixed domain + folksonomy tags.
+type ManifestTaxonomy struct {
+	Domain        string   `json:"domain"`
+	CPCCode       string   `json:"cpc_code,omitempty"`
+	Tags          []string `json:"tags"`
+	CandidateTags []string `json:"candidate_tags,omitempty"`
+}
+
+// Claims is Layer 2: strictly descriptive functional claims.
 type Claims struct {
-	TargetUser       string       `json:"target_user"`
-	ProblemStatement string       `json:"problem_statement"`
-	FunctionalClaims []string     `json:"functional_claims"`
-	NonGoals         []string     `json:"non_goals,omitempty"`
-	GameProfile      *GameProfile `json:"game_profile,omitempty"`
+	TargetUser       string   `json:"target_user"`
+	ProblemStatement string   `json:"problem_statement"`
+	FunctionalClaims []string `json:"functional_claims"`
 }
 
-// GameProfile holds optional metadata when domain_profile is "game".
+// Technical is Layer 3: implementation stack and cryptographic artifact proof.
+type Technical struct {
+	Languages     []string      `json:"languages"`
+	Platforms     []string      `json:"platforms"`
+	Interfaces    []string      `json:"interfaces"`
+	ArtifactProof ArtifactProof `json:"artifact_proof"`
+}
+
+// ArtifactProof cryptographically commits to a concrete artifact or git commit.
+type ArtifactProof struct {
+	Type string `json:"type"`
+	Hash string `json:"hash"`
+}
+
+// MetadataUpdateEvent represents a SAL METADATA_UPDATE event (v0.1.2).
+type MetadataUpdateEvent struct {
+	SpecVersion           string          `json:"spec_version"`
+	EventType             string          `json:"event_type"`
+	TargetLeafIndex       int64           `json:"target_leaf_index"`
+	UpdatedProject        *UpdatedProject `json:"updated_project,omitempty"`
+	UpdatedIdentityProofs []IdentityProof `json:"updated_identity_proofs,omitempty"`
+	Signer                Signer          `json:"signer"`
+}
+
+// UpdatedProject contains mutable public project metadata fields overlaid onto a target SUBMISSION.
+type UpdatedProject struct {
+	Version       string   `json:"version,omitempty"`
+	HomepageURL   string   `json:"homepage_url,omitempty"`
+	RepositoryURL string   `json:"repository_url,omitempty"`
+	CanonicalURLs []string `json:"canonical_urls,omitempty"`
+	License       string   `json:"license,omitempty"`
+}
+
+// GeneralSoftwareProfile is Layer 4 for general software projects.
+type GeneralSoftwareProfile struct {
+	ProfileType      string   `json:"profile_type"`
+	DeploymentModel  string   `json:"deployment_model"`
+	DataPersistence  string   `json:"data_persistence,omitempty"`
+	Extensibility    []string `json:"extensibility,omitempty"`
+	PrimaryWorkflows []string `json:"primary_workflows"`
+}
+
+// GameProfile is Layer 4 for game projects.
 type GameProfile struct {
-	Genre        string   `json:"genre,omitempty"`
-	Platforms    []string `json:"platforms,omitempty"`
-	Engine       string   `json:"engine,omitempty"`
-	Monetization string   `json:"monetization,omitempty"`
+	ProfileType          string   `json:"profile_type"`
+	Genre                []string `json:"genre"`
+	DimensionPerspective string   `json:"dimension_perspective"`
+	ArtStyle             string   `json:"art_style"`
+	CoreLoop             string   `json:"core_loop"`
+	Monetization         string   `json:"monetization"`
+	MultiplayerMode      string   `json:"multiplayer_mode,omitempty"`
+	Engine               string   `json:"engine,omitempty"`
 }
 
 // Taxonomy represents the embedded taxonomy-v0.1.json catalog.
 type Taxonomy struct {
-	Version string           `json:"version"`
-	Domains []TaxonomyDomain `json:"domains"`
+	TaxonomyVersion string           `json:"taxonomy_version"`
+	Description     string           `json:"description"`
+	Domains         []TaxonomyDomain `json:"domains"`
 }
 
-// TaxonomyDomain defines a single top-level domain and its suggested tags.
+// TaxonomyDomain defines a single top-level domain and its curated starter tags.
 type TaxonomyDomain struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	Description   string   `json:"description"`
-	SuggestedTags []string `json:"suggested_tags"`
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Description    string   `json:"description"`
+	DefaultProfile string   `json:"default_profile"`
+	CPCReferences  []string `json:"cpc_references"`
+	StarterTags    []string `json:"starter_tags"`
 }
 
 // FieldError describes a single schema validation error at a JSON field path.
@@ -126,10 +189,21 @@ func LoadTaxonomy() (*Taxonomy, error) {
 	return &t, nil
 }
 
+const (
+	manifestSchemaURL = "https://raw.githubusercontent.com/Frostnovaxd/SAL-spec/main/schemas/manifest-v0.1.schema.json"
+	eventsSchemaURL   = "https://raw.githubusercontent.com/Frostnovaxd/SAL-spec/main/schemas/events-v0.1.schema.json"
+)
+
 var (
 	compiledSchemaOnce sync.Once
 	compiledSchema     *jsonschema.Schema
 	compiledSchemaErr  error
+
+	compiledEventsOnce sync.Once
+	compiledEvents     *jsonschema.Schema
+	compiledEventsErr  error
+
+	errMsgPrinter = message.NewPrinter(language.English)
 )
 
 func getCompiledSchema() (*jsonschema.Schema, error) {
@@ -141,14 +215,40 @@ func getCompiledSchema() (*jsonschema.Schema, error) {
 		}
 		compiler := jsonschema.NewCompiler()
 		compiler.AssertFormat()
-		const schemaURL = "https://sal.dev/schemas/manifest-v0.1.schema.json"
-		if err := compiler.AddResource(schemaURL, schemaDoc); err != nil {
+		if err := compiler.AddResource(manifestSchemaURL, schemaDoc); err != nil {
 			compiledSchemaErr = fmt.Errorf("register embedded schema: %w", err)
 			return
 		}
-		compiledSchema, compiledSchemaErr = compiler.Compile(schemaURL)
+		compiledSchema, compiledSchemaErr = compiler.Compile(manifestSchemaURL)
 	})
 	return compiledSchema, compiledSchemaErr
+}
+
+func getCompiledEventsSchema() (*jsonschema.Schema, error) {
+	compiledEventsOnce.Do(func() {
+		manifestDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemas.ManifestV01))
+		if err != nil {
+			compiledEventsErr = fmt.Errorf("unmarshal embedded manifest schema: %w", err)
+			return
+		}
+		eventsDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemas.EventsV01))
+		if err != nil {
+			compiledEventsErr = fmt.Errorf("unmarshal embedded events schema: %w", err)
+			return
+		}
+		compiler := jsonschema.NewCompiler()
+		compiler.AssertFormat()
+		if err := compiler.AddResource(manifestSchemaURL, manifestDoc); err != nil {
+			compiledEventsErr = fmt.Errorf("register embedded manifest schema: %w", err)
+			return
+		}
+		if err := compiler.AddResource(eventsSchemaURL, eventsDoc); err != nil {
+			compiledEventsErr = fmt.Errorf("register embedded events schema: %w", err)
+			return
+		}
+		compiledEvents, compiledEventsErr = compiler.Compile(eventsSchemaURL)
+	})
+	return compiledEvents, compiledEventsErr
 }
 
 // Validate validates raw JSON bytes against the embedded manifest-v0.1.schema.json.
@@ -157,7 +257,19 @@ func Validate(rawJSON []byte) error {
 	if err != nil {
 		return err
 	}
+	return validateAgainst(sch, rawJSON)
+}
 
+// ValidateEvent validates raw JSON bytes against the embedded events-v0.1.schema.json.
+func ValidateEvent(rawJSON []byte) error {
+	sch, err := getCompiledEventsSchema()
+	if err != nil {
+		return err
+	}
+	return validateAgainst(sch, rawJSON)
+}
+
+func validateAgainst(sch *jsonschema.Schema, rawJSON []byte) error {
 	instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(rawJSON))
 	if err != nil {
 		return fmt.Errorf("invalid JSON syntax: %w", err)
@@ -181,7 +293,7 @@ func collectFieldErrors(ve *jsonschema.ValidationError) []FieldError {
 		path := "/" + strings.Join(ve.InstanceLocation, "/")
 		msg := ""
 		if ve.ErrorKind != nil {
-			msg = fmt.Sprint(ve.ErrorKind)
+			msg = ve.ErrorKind.LocalizedString(errMsgPrinter)
 		} else {
 			msg = ve.Error()
 		}

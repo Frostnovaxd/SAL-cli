@@ -143,6 +143,40 @@ sal submit --log-url http://localhost:8080 --token "$SAL_AUTH_TOKEN"
 
 ---
 
+### `sal update <leaf_index>`
+
+Submits an append-only `METADATA_UPDATE` event (`spec_version: "0.1.2"`) targeting an existing `SUBMISSION` leaf. Only mutable public project metadata fields can be updated; the signing key must match the Ed25519 public key of the original submission.
+
+| Flag | Environment Variable | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--canonical-url` | — | — | Updated official public URL (repeatable) |
+| `--homepage-url` | — | — | Updated primary public homepage URL |
+| `--repository-url` | — | — | Updated public source repository URL |
+| `--version` | — | — | Updated release or version string |
+| `--license` | — | — | Updated SPDX license expression |
+| `--key` | — | `~/.sal/identity.key` | Path to Ed25519 private key |
+| `--log-url` | `SAL_LOG_URL` | `http://localhost:8080` | Target `SAL-log` URL |
+| `--token` | `SAL_AUTH_TOKEN` | — | Bearer authentication token |
+| `--dry-run` | — | `false` | Print validated, RFC 8785 canonicalized JSON without submitting |
+
+```bash
+# Preview the validated, canonicalized METADATA_UPDATE payload
+sal update 42 \
+  --canonical-url https://example.com \
+  --canonical-url https://github.com/example/project \
+  --version 1.1.0 \
+  --dry-run
+
+# Sign and submit the METADATA_UPDATE event to SAL-log
+sal update 42 \
+  --homepage-url https://example.com \
+  --version 1.1.0 \
+  --log-url http://localhost:8080 \
+  --token "$SAL_AUTH_TOKEN"
+```
+
+---
+
 ### `sal status`
 
 Queries `<log-url>/healthz` and `<log-url>/checkpoint` and prints the log health status, origin, current tree size, and root hash.

@@ -63,6 +63,7 @@ instance, and inspect log checkpoints.`,
 		newInitCmd(),
 		newValidateCmd(),
 		newSubmitCmd(opts),
+		newUpdateCmd(opts),
 		newStatusCmd(opts),
 	)
 

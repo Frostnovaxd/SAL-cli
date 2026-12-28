@@ -20,32 +20,45 @@ func TestAutofillOpenAICompat(t *testing.T) {
 		}
 
 		draft := "```json\n" + `{
-			"schema_version": "manifest-v0.1",
+			"spec_version": "0.1.1",
+			"event_type": "SUBMISSION",
 			"project": {
 				"name": "demo-cli",
-				"license": "Apache-2.0",
-				"primary_languages": ["Go"],
-				"domain": "developer-tools",
-				"domain_profile": "general_software"
+				"license": "Apache-2.0"
 			},
-			"publisher": {
-				"domain": "example.com",
+			"signer": {
+				"key_algorithm": "ed25519",
 				"public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 			},
-			"artifact_proof": {
-				"type": "git_commit",
-				"value": "0123456789abcdef0123456789abcdef01234567"
+			"taxonomy": {
+				"domain": "devtools",
+				"tags": ["cli", "git-tool"]
 			},
 			"claims": {
 				"target_user": "CLI developers",
-				"problem_statement": "Developers need fast local manifest generation.",
+				"problem_statement": "Developers need fast local manifest generation and validation.",
 				"functional_claims": [
-					"Scans local project metadata",
-					"Validates against embedded schema",
-					"Outputs clean JSON manifests"
+					"Scans local project metadata without uploading source trees",
+					"Validates manifests against the embedded v0.1.1 JSON schema",
+					"Outputs clean RFC 8785 canonicalizable JSON manifests"
 				]
 			},
-			"created_at_utc": "2026-12-27T22:00:00Z"
+			"technical": {
+				"languages": ["Go"],
+				"platforms": ["linux", "macos", "windows"],
+				"interfaces": ["cli"],
+				"artifact_proof": {
+					"type": "git_commit",
+					"hash": "0123456789abcdef0123456789abcdef01234567"
+				}
+			},
+			"domain_profile": {
+				"profile_type": "general_software",
+				"deployment_model": "local_binary",
+				"primary_workflows": [
+					"Generate and validate a local SAL manifest from project metadata"
+				]
+			}
 		}` + "\n```"
 
 		resp := map[string]any{
@@ -78,6 +91,13 @@ func TestAutofillOpenAICompat(t *testing.T) {
 	}
 	if m.Project.Name != "demo-cli" || len(m.Claims.FunctionalClaims) != 3 {
 		t.Fatalf("unexpected autofill result: %+v", m)
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manifest.Validate(raw); err != nil {
+		t.Fatalf("expected autofilled manifest to pass schema validation, got: %v", err)
 	}
 }
 
